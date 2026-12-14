@@ -6,7 +6,7 @@ Point your phone at a real table, drop a cutting mat onto it, then flick paper b
 
 ## Download
 
-Grab the latest `DeskWreck.apk` from the [Releases](../../releases) page and install it on an ARCore-supported Android phone (Android 10 or newer). You may need to allow installs from unknown sources, and the phone will ask to install or update **Google Play Services for AR** on first launch.
+Grab the latest build from [`apk/DeskWreck.apk`](apk/DeskWreck.apk) (or the [Releases](../../releases) page) and install it on an ARCore-supported Android phone (Android 10 or newer). You may need to allow installs from unknown sources, and the phone will ask to install or update **Google Play Services for AR** on first launch.
 
 ## How to play
 
@@ -17,16 +17,18 @@ Grab the latest `DeskWreck.apk` from the [Releases](../../releases) page and ins
 
 ## Levels
 
+Levels are grouped by type.
+
 | # | Level | Type | You throw |
 |---|---|---|---|
 | 1 | Can Alley | Wreck It | Paper balls |
-| 2 | Bin Toss | Bin It | Paper balls |
-| 3 | Domino Run | Wreck It | Paper balls |
-| 4 | Tower Topple | Wreck It | Erasers |
-| 5 | Glass Shop | Wreck It | Rubber-band balls |
+| 2 | Glass Shop | Wreck It | Rubber-band balls |
+| 3 | Tower Topple | Wreck It | Erasers |
+| 4 | Bin Toss | Bin It | Paper balls |
+| 5 | Over the Wall | Bin It | Paper balls |
 | 6 | Roll Call | Bin It | Paper balls |
-| 7 | One Shot Wonder | One Shot | One paper ball |
-| 8 | Paperwork Tower | Wreck It (boss) | Paper, rubber-band balls and erasers |
+| 7 | Domino Dash | One Shot | One paper ball |
+| 8 | One Shot Wonder | One Shot | One paper ball |
 
 ## Building from source
 
@@ -39,6 +41,6 @@ Grab the latest `DeskWreck.apk` from the [Releases](../../releases) page and ins
 
 Made by **Aarav Srivastava** and **Nathan Anish Chandy**.
 
-AI was used in the development of this game: code, levels and artwork were created with help from Claude, an AI assistant made by Anthropic.
+AI assistance was used in the development of this game.
 
 Font: Lilita One by Juan Montoreano, licensed under the SIL Open Font License.

@@ -82,12 +82,22 @@ namespace DeskWreck
             reticle = MakeReticle();
             reticle.SetActive(false);
             power = Mathf.Clamp(PlayerPrefs.GetInt("dw_power", 1), 0, 2);
-            // The level list changed in v3: clear stars saved for the old levels.
-            if (PlayerPrefs.GetInt("dw_levels_version", 0) != 3)
+            // The level list changed in v4: clear stars saved for the old levels.
+            if (PlayerPrefs.GetInt("dw_levels_version", 0) != 4)
             {
                 for (int i = 0; i < 16; i++) PlayerPrefs.DeleteKey("dw_stars_" + i);
-                PlayerPrefs.SetInt("dw_levels_version", 3);
+                PlayerPrefs.SetInt("dw_levels_version", 4);
                 PlayerPrefs.Save();
+            }
+
+            // AR planes live on their own layer: the camera never draws them (no grid or occlusion over the
+            // game) and nothing in the game collides with them (a plane that ARCore nudges upward can't
+            // shove the pieces around).
+            planeLayer = LayerMask.NameToLayer("ARPlane");
+            if (planeLayer >= 0)
+            {
+                arCamera.cullingMask &= ~(1 << planeLayer);
+                for (int i = 0; i < 32; i++) Physics.IgnoreLayerCollision(planeLayer, i, true);
             }
 
             ui = gameObject.AddComponent<GameUI>();
@@ -249,25 +259,34 @@ namespace DeskWreck
             return false;
         }
 
+        /// <summary>Preview of the mat: a see-through yellow panel with a bright outline and a front marker.</summary>
         GameObject MakeReticle()
         {
             var root = new GameObject("PlacementReticle");
-            const float t = 0.01f, y = 0.006f;
+            const float t = 0.01f, y = 0.008f;
             float w = LevelKit.MatWidth, d = LevelKit.MatDepth;
-            void Bar(Vector3 pos, Vector3 size)
+            GameObject Part(Vector3 pos, Vector3 size, Material mat)
             {
                 var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 Destroy(go.GetComponent<Collider>());
                 go.transform.SetParent(root.transform, false);
                 go.transform.localPosition = pos;
                 go.transform.localScale = size;
-                go.GetComponent<Renderer>().sharedMaterial = reticleMaterial;
+                go.GetComponent<Renderer>().sharedMaterial = mat;
+                return go;
             }
-            Bar(new Vector3(0f, y, d * 0.5f), new Vector3(w, 0.004f, t));
-            Bar(new Vector3(0f, y, -d * 0.5f), new Vector3(w, 0.004f, t));
-            Bar(new Vector3(w * 0.5f, y, 0f), new Vector3(t, 0.004f, d));
-            Bar(new Vector3(-w * 0.5f, y, 0f), new Vector3(t, 0.004f, d));
-            Bar(new Vector3(0f, y, -d * 0.5f - 0.03f), new Vector3(0.03f, 0.004f, 0.03f)); // "front" marker
+            var fill = LevelKit.GlassMat ? new Material(LevelKit.GlassMat) : reticleMaterial;
+            if (fill != reticleMaterial) fill.SetColor("_BaseColor", new Color(1f, 0.79f, 0.24f, 0.28f));
+            Part(new Vector3(0f, 0.004f, 0f), new Vector3(w, 0.002f, d), fill);
+            Part(new Vector3(0f, y, d * 0.5f), new Vector3(w + t, 0.004f, t), reticleMaterial);
+            Part(new Vector3(0f, y, -d * 0.5f), new Vector3(w + t, 0.004f, t), reticleMaterial);
+            Part(new Vector3(w * 0.5f, y, 0f), new Vector3(t, 0.004f, d), reticleMaterial);
+            Part(new Vector3(-w * 0.5f, y, 0f), new Vector3(t, 0.004f, d), reticleMaterial);
+            // arrow on the front edge pointing at the player
+            var a = Part(new Vector3(-0.012f, y, -d * 0.5f - 0.025f), new Vector3(0.008f, 0.004f, 0.045f), reticleMaterial);
+            a.transform.localRotation = Quaternion.Euler(0f, -35f, 0f);
+            var b = Part(new Vector3(0.012f, y, -d * 0.5f - 0.025f), new Vector3(0.008f, 0.004f, 0.045f), reticleMaterial);
+            b.transform.localRotation = Quaternion.Euler(0f, 35f, 0f);
             return root;
         }
 
@@ -295,7 +314,13 @@ namespace DeskWreck
             if (kit == null) return;
 
             int wrecked = 0;
-            foreach (var t in kit.targets) if (!t || t.IsWrecked) wrecked++;
+            float killY = levelRoot.position.y - 0.4f;
+            foreach (var t in kit.targets)
+            {
+                if (!t || t.IsWrecked) wrecked++;
+                // pieces knocked off the mat fall away (planes don't collide); clear them once well below the mat
+                if (t && t.transform.position.y < killY) Destroy(t.gameObject);
+            }
             wreck = kit.targets.Count > 0 ? (float)wrecked / kit.targets.Count : 0f;
             ui.SetWreckProgress(wreck, def);
 
@@ -339,7 +364,8 @@ namespace DeskWreck
         {
             if (Time.time - lastThrowTime > 9f) return true;
             foreach (var rb in levelRoot.GetComponentsInChildren<Rigidbody>())
-                if (!rb.isKinematic && !rb.IsSleeping() && rb.linearVelocity.sqrMagnitude > 0.0009f) return false;
+                if (!rb.isKinematic && !rb.IsSleeping() && rb.linearVelocity.sqrMagnitude > 0.0009f
+                    && rb.position.y > levelRoot.position.y - 0.3f) return false;
             foreach (var b in thrown)
                 if (b && b.TryGetComponent<Rigidbody>(out var rb) && !rb.IsSleeping() && rb.linearVelocity.sqrMagnitude > 0.0009f) return false;
             return true;
@@ -413,30 +439,28 @@ namespace DeskWreck
 
         // ================================================================== planes
 
-        void SetPlanesVisible(bool visible)
-        {
-            planesVisible = visible;
-            ApplyPlaneVisibility();
-        }
+        int planeLayer = -1;
+
+        void SetPlanesVisible(bool visible) => planesVisible = visible;
 
         void UpdatePlaneVisibility()
         {
             planeTimer -= Time.deltaTime;
             if (planeTimer > 0f) return;
-            planeTimer = 0.25f;
+            planeTimer = 0.2f;
             ApplyPlaneVisibility();
         }
 
+        /// <summary>Moves newly found AR planes onto the hidden, non-colliding plane layer.</summary>
         void ApplyPlaneVisibility()
         {
             if (!planeManager) return;
-            // While playing, plane visuals (and the template's fader that re-shows them) are switched off.
-            // Their colliders stay, so anything knocked off the mat still lands on the real table or floor.
             foreach (var plane in planeManager.trackables)
             {
-                foreach (var r in plane.GetComponentsInChildren<Renderer>()) r.enabled = planesVisible;
-                foreach (var b in plane.GetComponents<MonoBehaviour>())
-                    if (b.GetType().Name.Contains("Fader")) b.enabled = planesVisible;
+                if (planeLayer >= 0 && plane.gameObject.layer != planeLayer)
+                    foreach (var tr in plane.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = planeLayer;
+                if (planeLayer < 0)
+                    foreach (var r in plane.GetComponentsInChildren<Renderer>()) r.enabled = false;
             }
         }
     }

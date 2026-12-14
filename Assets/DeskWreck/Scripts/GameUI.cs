@@ -216,9 +216,44 @@ namespace DeskWreck
             grid.anchorMin = new Vector2(0f, 1f);
             grid.anchorMax = new Vector2(1f, 1f);
             grid.pivot = new Vector2(0.5f, 1f);
-            const float cardH = 320f, gap = 34f;
-            int rows = (levels.Count + 1) / 2;
-            grid.sizeDelta = new Vector2(0f, rows * (cardH + gap) + 30f);
+            // Levels are grouped by type: each group starts on a new row under its own heading.
+            const float cardH = 320f, gap = 34f, headerH = 96f;
+            var cardY = new float[levels.Count];
+            var cardCol = new int[levels.Count];
+            var headers = new List<KeyValuePair<float, LevelType>>();
+            float y = 0f;
+            int nextCol = 0;
+            LevelType? group = null;
+            for (int i = 0; i < levels.Count; i++)
+            {
+                if (group != levels[i].type)
+                {
+                    if (nextCol == 1) y += cardH + gap;
+                    nextCol = 0;
+                    headers.Add(new KeyValuePair<float, LevelType>(y, levels[i].type));
+                    y += headerH;
+                    group = levels[i].type;
+                }
+                cardCol[i] = nextCol;
+                cardY[i] = y;
+                if (nextCol == 1) { y += cardH + gap; nextCol = 0; } else nextCol = 1;
+            }
+            if (nextCol == 1) y += cardH + gap;
+            grid.sizeDelta = new Vector2(0f, y + 30f);
+            foreach (var h in headers)
+            {
+                var hr = NewRect("Header", grid);
+                hr.anchorMin = new Vector2(0f, 1f);
+                hr.anchorMax = new Vector2(1f, 1f);
+                hr.pivot = new Vector2(0.5f, 1f);
+                hr.offsetMin = new Vector2(14f, -10f - h.Key - headerH + 10f);
+                hr.offsetMax = new Vector2(-14f, -10f - h.Key);
+                var ic = Img(hr, S(LevelDef.TypeIcon(h.Value)), Color.white);
+                Place(ic.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(40f, 0f), new Vector2(72f, 72f));
+                var tx = Txt(hr, LevelDef.TypeName(h.Value).ToUpper(), 56f, LevelDef.TypeColor(h.Value), TextAlignmentOptions.Left);
+                Stretch(tx.rectTransform, 92f, 0f, 0f, 0f);
+                Outline(tx, 0.25f);
+            }
             grid.anchoredPosition = Vector2.zero;
             scroll.content = grid;
             scroll.viewport = view;
@@ -227,14 +262,15 @@ namespace DeskWreck
             {
                 int index = i;
                 var lv = levels[i];
-                int col = i % 2, row = i / 2;
+                int col = cardCol[i];
+                float top = cardY[i];
                 var btn = Btn(grid, Palette.White, Vector2.zero, out var face, 12f);
                 var r = (RectTransform)btn.transform.parent;
                 r.anchorMin = new Vector2(col * 0.5f, 1f);
                 r.anchorMax = new Vector2(col * 0.5f + 0.5f, 1f);
                 r.pivot = new Vector2(0.5f, 1f);
-                r.offsetMin = new Vector2(14f, -10f - row * (cardH + gap) - cardH);
-                r.offsetMax = new Vector2(-14f, -10f - row * (cardH + gap));
+                r.offsetMin = new Vector2(14f, -10f - top - cardH);
+                r.offsetMax = new Vector2(-14f, -10f - top);
                 btn.onClick.AddListener(() => onPick(index));
 
                 Color tc = LevelDef.TypeColor(lv.type);
@@ -598,7 +634,7 @@ namespace DeskWreck
                 }
             });
 
-            var version = Txt(optionsCard, "Desk Wreck  •  prototype v0.3", 32f, Palette.Steel, TextAlignmentOptions.Center);
+            var version = Txt(optionsCard, "Desk Wreck  •  prototype v0.4", 32f, Palette.Steel, TextAlignmentOptions.Center);
             Place(version.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(800f, 50f));
 
             // ---- credits card
@@ -625,9 +661,9 @@ namespace DeskWreck
             names1.fontSizeMax = 66f;
 
             var aiNote = Img(creditsCard, round, new Color(0.93f, 0.95f, 1f));
-            Place(aiNote.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -590f), new Vector2(800f, 300f));
+            Place(aiNote.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -600f), new Vector2(800f, 190f));
             var aiText = Txt(aiNote.transform,
-                "AI was used in the development of this game. Code, levels and artwork were created with help from Claude, an AI assistant made by Anthropic.",
+                "AI assistance was used in the development of this game.",
                 40f, Palette.Ink, TextAlignmentOptions.Center);
             Stretch(aiText.rectTransform, 36f, 24f, 36f, 24f);
             aiText.enableAutoSizing = true;
